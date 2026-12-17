@@ -73,7 +73,7 @@ flate2 = "1.1.2"
 tar = "0.4.44"
 
 [target.'cfg(target_os = "windows")'.dependencies]
-zip = "9.0.0"
+zip = "9.9.0"
 win32job = "2"
 
 [dev-dependencies]
