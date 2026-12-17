@@ -1,3 +1,5 @@
+[workspace]
+
 [package]
 name = "dive-mcp"
 version = "0.1.0"
@@ -5,14 +7,14 @@ edition = "2024"
 
 [features]
 default = []
-local_ipc = ["tokio-stream"]
+local_ipc = ["tokio-stream", "dep:libdive-desktop"]
 
 [dependencies]
 base64 = "0.22"
 homedir = "0.3.6"
-libdive-desktop = { workspace = true }
+libdive-desktop = { git = "https://github.com/OpenAgentPlatform/libdive-desktop.git", rev = "caafe773383b26d6d4f53263f72ce316ad849c76", optional = true }
 reqwest = { version = "0.12.24", features = ["json", "native-tls-vendored"] }
-rmcp = { version = "0.10.0", features = ["elicitation"] }
+rmcp = { version = "2.2.0", features = ["elicitation"] }
 schemars = "1.1.0"
 serde = "1.0"
 serde_json = "1.0"

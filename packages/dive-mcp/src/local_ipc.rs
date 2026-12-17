@@ -20,6 +20,55 @@ fn format_to_string(format: &StringFormat) -> String {
         StringFormat::Uri => "uri".to_string(),
         StringFormat::Date => "date".to_string(),
         StringFormat::DateTime => "date-time".to_string(),
+        _ => String::new(),
+    }
+}
+
+fn enum_schema_parts(
+    schema: &rmcp::model::EnumSchema,
+) -> (Option<String>, Option<String>, Vec<String>, Vec<String>) {
+    use std::borrow::Cow;
+
+    use rmcp::model::{EnumSchema, MultiSelectEnumSchema, SingleSelectEnumSchema};
+
+    let text = |value: &Option<Cow<str>>| value.as_ref().map(|v| v.to_string());
+    match schema {
+        EnumSchema::Single(SingleSelectEnumSchema::Untitled(schema)) => (
+            text(&schema.title),
+            text(&schema.description),
+            schema.enum_.clone(),
+            Vec::new(),
+        ),
+        EnumSchema::Single(SingleSelectEnumSchema::Titled(schema)) => {
+            let (values, names): (Vec<_>, Vec<_>) = schema
+                .one_of
+                .iter()
+                .map(|item| (item.const_.clone(), item.title.clone()))
+                .unzip();
+            (text(&schema.title), text(&schema.description), values, names)
+        }
+        EnumSchema::Multi(MultiSelectEnumSchema::Untitled(schema)) => (
+            text(&schema.title),
+            text(&schema.description),
+            schema.items.enum_.clone(),
+            Vec::new(),
+        ),
+        EnumSchema::Multi(MultiSelectEnumSchema::Titled(schema)) => {
+            let (values, names): (Vec<_>, Vec<_>) = schema
+                .items
+                .any_of
+                .iter()
+                .map(|item| (item.const_.clone(), item.title.clone()))
+                .unzip();
+            (text(&schema.title), text(&schema.description), values, names)
+        }
+        EnumSchema::Legacy(schema) => (
+            text(&schema.title),
+            text(&schema.description),
+            schema.enum_.clone(),
+            schema.enum_names.clone().unwrap_or_default(),
+        ),
+        EnumSchema::Single(_) | EnumSchema::Multi(_) | _ => (None, None, Vec::new(), Vec::new()),
     }
 }
 
@@ -61,14 +110,18 @@ fn convert_schema(schema: &ElicitationSchema) -> RequestedSchema {
                 default_value: b.default.map(|v| v.to_string()),
                 ..Default::default()
             },
-            PrimitiveSchema::Enum(e) => SchemaProperty {
-                r#type: "string".to_string(),
-                title: e.title.as_ref().map(|v| v.to_string()),
-                description: e.description.as_ref().map(|v| v.to_string()),
-                enum_values: e.enum_values.clone(),
-                enum_names: e.enum_names.clone().unwrap_or_default(),
-                ..Default::default()
-            },
+            PrimitiveSchema::Enum(e) => {
+                let (title, description, enum_values, enum_names) = enum_schema_parts(e);
+                SchemaProperty {
+                    r#type: "string".to_string(),
+                    title,
+                    description,
+                    enum_values,
+                    enum_names,
+                    ..Default::default()
+                }
+            }
+            _ => SchemaProperty::default(),
         };
         properties.insert(name.clone(), schema_prop);
     }

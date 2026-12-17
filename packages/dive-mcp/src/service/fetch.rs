@@ -2,7 +2,7 @@ use crate::service::DiveDefaultService;
 use rmcp::{
     ErrorData as McpError,
     handler::server::wrapper::Parameters,
-    model::{CallToolResult, Content},
+    model::{CallToolResult, ContentBlock},
     tool, tool_router,
 };
 use serde::Deserialize;
@@ -206,7 +206,7 @@ impl DiveDefaultService {
                             "body": body,
                         });
 
-                        Ok(CallToolResult::success(vec![Content::text(
+                        Ok(CallToolResult::success(vec![ContentBlock::text(
                             serde_json::to_string_pretty(&result)
                                 .unwrap_or_else(|_| result.to_string()),
                         )]))

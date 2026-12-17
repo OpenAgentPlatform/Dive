@@ -673,7 +673,10 @@ fn unzip_file(zip_path: impl AsRef<Path>, extract_to: impl AsRef<Path>) -> Resul
     // Extract each file in the archive
     for i in 0..archive.len() {
         let mut file = archive.by_index(i)?;
-        let file_path = extract_to.as_ref().join(file.name());
+        let Some(rel) = file.enclosed_name() else {
+            continue;
+        };
+        let file_path = extract_to.as_ref().join(rel);
 
         if file.is_dir() {
             // Create directory

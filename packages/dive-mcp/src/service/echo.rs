@@ -1,7 +1,7 @@
 use rmcp::{
     ErrorData as McpError,
     handler::server::wrapper::Parameters,
-    model::{CallToolResult, Content},
+    model::{CallToolResult, ContentBlock},
     tool, tool_router,
 };
 use serde::Deserialize;
@@ -21,6 +21,6 @@ impl DiveDefaultService {
         &self,
         Parameters(object): Parameters<EchoParam>,
     ) -> Result<CallToolResult, McpError> {
-        Ok(CallToolResult::success(vec![Content::text(object.message)]))
+        Ok(CallToolResult::success(vec![ContentBlock::text(object.message)]))
     }
 }

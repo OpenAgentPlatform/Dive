@@ -87,13 +87,12 @@ impl DiveDefaultService {
 #[tool_handler]
 impl ServerHandler for DiveDefaultService {
     fn get_info(&self) -> ServerInfo {
-        ServerInfo {
-            instructions: Some("default mcp server for dive client".into()),
-            capabilities: ServerCapabilities::builder()
+        ServerInfo::new(
+            ServerCapabilities::builder()
                 .enable_tools()
                 .enable_tool_list_changed()
                 .build(),
-            ..Default::default()
-        }
+        )
+        .with_instructions("default mcp server for dive client")
     }
 }

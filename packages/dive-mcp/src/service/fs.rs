@@ -5,11 +5,13 @@ use crate::service::DiveDefaultService;
 #[cfg(feature = "local_ipc")]
 use rmcp::model::ElicitationAction;
 #[cfg(not(feature = "local_ipc"))]
-use rmcp::model::{CreateElicitationRequestParam, ElicitationAction};
+use rmcp::model::ElicitationAction;
 use rmcp::{
     ErrorData as McpError, Peer,
     handler::server::wrapper::Parameters,
-    model::{CallToolResult, Content, ElicitationSchema, EnumSchema, PrimitiveSchema},
+    model::{
+        CallToolResult, ContentBlock, ElicitationSchema, EnumSchema, PrimitiveSchemaDefinition,
+    },
     service::RoleServer,
     tool, tool_router,
 };
@@ -87,18 +89,20 @@ fn create_permission_schema() -> ElicitationSchema {
     let mut properties = std::collections::BTreeMap::new();
     properties.insert(
         "choice".to_string(),
-        PrimitiveSchema::Enum(
-            EnumSchema::new(vec![
+        PrimitiveSchemaDefinition::Enum(
+            EnumSchema::builder(vec![
                 PERMISSION_ALWAYS.to_string(),
                 PERMISSION_YES.to_string(),
                 PERMISSION_NO.to_string(),
             ])
-            .enum_names(vec![
+            .description("Select your permission choice")
+            .enum_titles(vec![
                 "Always (remember this choice)".to_string(),
                 "Yes (allow this time)".to_string(),
                 "No (deny access)".to_string(),
             ])
-            .description("Select your permission choice"),
+            .expect("permission titles match values")
+            .build(),
         ),
     );
 
@@ -203,8 +207,11 @@ impl DiveDefaultService {
             }
         }
 
-        // Check if client supports elicitation
-        if !peer.supports_elicitation() {
+        // Form elicitation is the mode this permission schema uses.
+        if !peer
+            .supported_elicitation_modes()
+            .contains(&rmcp::service::ElicitationMode::Form)
+        {
             return Err(McpError::new(
                 rmcp::model::ErrorCode::INVALID_REQUEST,
                 format!(
@@ -223,7 +230,8 @@ impl DiveDefaultService {
 
         let result = peer
             .create_elicitation_with_timeout(
-                CreateElicitationRequestParam {
+                rmcp::model::ElicitRequestParams::FormElicitationParams {
+                    meta: None,
                     message,
                     requested_schema: create_permission_schema(),
                 },
@@ -277,7 +285,7 @@ impl DiveDefaultService {
                     ))
                 }
             }
-            ElicitationAction::Decline | ElicitationAction::Cancel => Err(McpError::new(
+            ElicitationAction::Decline | ElicitationAction::Cancel | _ => Err(McpError::new(
                 rmcp::model::ErrorCode::INVALID_REQUEST,
                 format!("Access denied: {}", abs_path),
                 None,
@@ -358,7 +366,7 @@ impl DiveDefaultService {
                     ))
                 }
             }
-            ElicitationAction::Decline | ElicitationAction::Cancel => Err(McpError::new(
+            ElicitationAction::Decline | ElicitationAction::Cancel | _ => Err(McpError::new(
                 rmcp::model::ErrorCode::INVALID_REQUEST,
                 format!("Access denied: {}", abs_path),
                 None,
@@ -393,7 +401,7 @@ impl DiveDefaultService {
             match fs::read(&params.path).await {
                 Ok(bytes) => {
                     let base64_content = general_purpose::STANDARD.encode(&bytes);
-                    Ok(CallToolResult::success(vec![Content::text(format!(
+                    Ok(CallToolResult::success(vec![ContentBlock::text(format!(
                         "[Binary file encoded as base64]\n{}",
                         base64_content
                     ))]))
@@ -407,7 +415,7 @@ impl DiveDefaultService {
         } else {
             // Read text file normally
             match fs::read_to_string(&params.path).await {
-                Ok(content) => Ok(CallToolResult::success(vec![Content::text(content)])),
+                Ok(content) => Ok(CallToolResult::success(vec![ContentBlock::text(content)])),
                 Err(e) => Err(McpError::new(
                     rmcp::model::ErrorCode::INTERNAL_ERROR,
                     format!("Failed to read file: {}", e),
@@ -428,7 +436,7 @@ impl DiveDefaultService {
             .await?;
 
         match fs::write(&params.path, &params.content).await {
-            Ok(_) => Ok(CallToolResult::success(vec![Content::text(format!(
+            Ok(_) => Ok(CallToolResult::success(vec![ContentBlock::text(format!(
                 "Successfully wrote to {}",
                 params.path
             ))])),
@@ -463,7 +471,7 @@ impl DiveDefaultService {
                         items.push(format!("{} ({})", file_name, file_type));
                     }
                 }
-                Ok(CallToolResult::success(vec![Content::text(
+                Ok(CallToolResult::success(vec![ContentBlock::text(
                     items.join("\n"),
                 )]))
             }
@@ -486,7 +494,7 @@ impl DiveDefaultService {
             .await?;
 
         match fs::create_dir_all(&params.path).await {
-            Ok(_) => Ok(CallToolResult::success(vec![Content::text(format!(
+            Ok(_) => Ok(CallToolResult::success(vec![ContentBlock::text(format!(
                 "Successfully created directory: {}",
                 params.path
             ))])),
@@ -509,7 +517,7 @@ impl DiveDefaultService {
             .await?;
 
         match fs::remove_file(&params.path).await {
-            Ok(_) => Ok(CallToolResult::success(vec![Content::text(format!(
+            Ok(_) => Ok(CallToolResult::success(vec![ContentBlock::text(format!(
                 "Successfully deleted file: {}",
                 params.path
             ))])),
@@ -552,7 +560,7 @@ impl DiveDefaultService {
     //         ));
     //     }
     //
-    //     Ok(CallToolResult::success(vec![Content::text(format!(
+    //     Ok(CallToolResult::success(vec![ContentBlock::text(format!(
     //         "Successfully added {} to allowed directories",
     //         path
     //     ))]))
@@ -587,7 +595,7 @@ impl DiveDefaultService {
             ));
         }
 
-        Ok(CallToolResult::success(vec![Content::text(format!(
+        Ok(CallToolResult::success(vec![ContentBlock::text(format!(
             "Successfully removed {} from allowed directories",
             path
         ))]))
@@ -598,11 +606,11 @@ impl DiveDefaultService {
     //     let allowed_dirs = self.allowed_dirs.read().await;
     //
     //     if allowed_dirs.is_empty() {
-    //         Ok(CallToolResult::success(vec![Content::text(
+    //         Ok(CallToolResult::success(vec![ContentBlock::text(
     //             "No allowed directories configured".to_string(),
     //         )]))
     //     } else {
-    //         Ok(CallToolResult::success(vec![Content::text(
+    //         Ok(CallToolResult::success(vec![ContentBlock::text(
     //             allowed_dirs.join("\n"),
     //         )]))
     //     }
