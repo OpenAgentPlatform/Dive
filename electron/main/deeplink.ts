@@ -3,7 +3,7 @@ import { exec } from "node:child_process"
 import path from "node:path"
 import fs from "fs-extra"
 import { oapClient } from "./oap"
-import { serviceStatus, setServiceUpCallback } from "./service"
+import { hostAuthHeader, serviceStatus, setServiceUpCallback } from "./service"
 import { createWindow } from "."
 
 const DESKTOP_FILE_NAME = "oaphub-dive.desktop"
@@ -31,7 +31,10 @@ function getDeepLinkTypeFromUrl(url: string): DeepLinkType {
 
 export async function refreshConfig() {
   const url = `http://${serviceStatus.ip}:${serviceStatus.port}`
-  await fetch(`${url}/api/plugins/oap-platform/config/refresh`, { method: "POST" })
+  await fetch(`${url}/api/plugins/oap-platform/config/refresh`, {
+    method: "POST",
+    headers: hostAuthHeader(),
+  })
     .then((res) => res.json())
     .then((res) => console.log("refresh config", res))
 }
@@ -43,7 +46,8 @@ export function setOAPTokenToHost(token: string) {
       method: "POST",
       body: JSON.stringify({ token }),
       headers: {
-        "Content-Type": "application/json"
+        "Content-Type": "application/json",
+        ...hostAuthHeader(),
       }
     })
       .then((res) => res.json())
@@ -104,7 +108,9 @@ export async function deeplinkHandler(win: BrowserWindow|null, url: string) {
       break
     case "mcp.oauth.redirect":
       const callbackUrl = `http://${serviceStatus.ip}:${serviceStatus.port}`
-      fetch(`${callbackUrl}/api/tools/login/oauth/callback?${url.split("?")[1]}`)
+      fetch(`${callbackUrl}/api/tools/login/oauth/callback?${url.split("?")[1]}`, {
+        headers: hostAuthHeader(),
+      })
       break
     case "open":
       win?.show()

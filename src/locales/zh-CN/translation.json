@@ -582,7 +582,7 @@
     "tip": "下载发生错误时，请先关闭此窗口，重新启动应用程序即可重新下载。"
   },
   "deeplink": {
-    "mcpInstallConfirm": "新增 stdio MCP 服务 - 你将会通过下列命令新增 MCP，请确认："
+    "mcpInstallConfirm": "有链接要新增这个 MCP 服务器，请确认完整配置："
   },
   "dropdown": {
     "searchPlaceholder": "搜索",

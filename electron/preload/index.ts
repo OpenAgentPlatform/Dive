@@ -72,6 +72,7 @@ contextBridge.exposeInMainWorld("ipcRenderer", {
   // env
   getPlatform: () => ipcRenderer.invoke("env:getPlatform"),
   port: () => ipcRenderer.invoke("env:port"),
+  authToken: () => ipcRenderer.invoke("env:authToken"),
   getResourcesPath: (p: string) => ipcRenderer.invoke("env:getResourcesPath", p),
   isDev: () => ipcRenderer.invoke("env:isDev"),
 

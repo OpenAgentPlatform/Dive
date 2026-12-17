@@ -1,7 +1,7 @@
 import packageJson from "../../package.json"
 import { ApiResponse, OAPModelDescriptionParam, MCPServerSearchParam, OAPUsage, OAPUser, OAPModelDescription, OAPLimiterCheck, OAPLimiterCheckParam } from "../../types/oap"
 import { OAPMCPServer } from "../../types/oap"
-import { serviceStatus } from "./service"
+import { hostAuthHeader, serviceStatus } from "./service"
 import { oapStore as store } from "./store"
 import EventEmitter from "node:events"
 import { OAP_ROOT_URL } from "../../shared/oap"
@@ -122,7 +122,10 @@ class OAPClient {
     this.eventEmitter.emit("logout")
 
     const url = `http://${serviceStatus.ip}:${serviceStatus.port}`
-    fetch(`${url}/api/plugins/oap-platform/auth`, { method: "DELETE" })
+    fetch(`${url}/api/plugins/oap-platform/auth`, {
+      method: "DELETE",
+      headers: hostAuthHeader(),
+    })
       .then((res) => console.log("oap logout", res.status))
 
     this.closeWebSocket()

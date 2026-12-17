@@ -151,7 +151,8 @@ pub fn run() {
             }
 
             // init mcp host services
-            let download_deps_rx = init_mcp_host_service(app_handle.clone(), host_handle)?;
+            let auth_token = mcp_host.auth_token().to_string();
+            let download_deps_rx = init_mcp_host_service(app_handle.clone(), host_handle, auth_token)?;
             let download_deps_state = state::DownloadDependencyState {
                 rx: Mutex::new(Some(download_deps_rx)),
             };
@@ -190,6 +191,7 @@ pub fn run() {
             command::system::system_set_minimize_to_tray,
             // host
             command::host::host_refresh_config,
+            command::host::host_auth_token,
             // oap
             command::oap::oap_login,
             command::oap::oap_logout,
@@ -348,8 +350,13 @@ fn handle_deep_link(
                     "/api/tools/login/oauth/callback?{}",
                     url.query().unwrap_or("")
                 )) {
+                    let token = mcp_host.auth_token().to_string();
                     tauri::async_runtime::spawn(async move {
-                        let _ = client.get(url).send().await;
+                        let _ = client
+                            .get(url)
+                            .header("Authorization", format!("Bearer {token}"))
+                            .send()
+                            .await;
                     });
                 };
             }
@@ -368,7 +375,7 @@ fn handle_deep_link(
     Ok(())
 }
 
-fn init_mcp_host_service(app_handle: AppHandle, host_handle: Arc<Mutex<Option<HostProcess>>>) -> anyhow::Result<tokio::sync::mpsc::Receiver<DownloadDependencyEvent>> {
+fn init_mcp_host_service(app_handle: AppHandle, host_handle: Arc<Mutex<Option<HostProcess>>>, auth_token: String) -> anyhow::Result<tokio::sync::mpsc::Receiver<DownloadDependencyEvent>> {
     let (tx, rx) = mpsc::channel(20);
     let host_dir = app_handle
         .path()
@@ -402,7 +409,7 @@ fn init_mcp_host_service(app_handle: AppHandle, host_handle: Arc<Mutex<Option<Ho
             log::error!("failed to start dependency downloader: {e}");
         }
 
-        if let Err(e) = host.spawn().await {
+        if let Err(e) = host.spawn(&auth_token).await {
             tx.send(state::DownloadDependencyEvent::Error(format!("failed to start host: {e}")))
                 .await
                 .unwrap();

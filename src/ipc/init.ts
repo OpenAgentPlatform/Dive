@@ -74,44 +74,59 @@ async function getPort() {
   return waitHostBus()
 }
 
+async function getAuthToken() {
+  if (isElectron) {
+    return window.ipcRenderer.authToken()
+  }
+
+  if (isTauri) {
+    return invoke<string>("host_auth_token")
+  }
+
+  return ""
+}
+
 export async function initFetch() {
   const port = await getPort()
+  const authToken = await getAuthToken()
   console.log("host port", port)
   setHost(`http://localhost:${port}`)
 
   if (isElectron) {
-    return initElectronFetch(+port)
+    return initElectronFetch(+port, authToken)
   }
 
   if (isTauri) {
-    return initTauriFetch(+port)
+    return initTauriFetch(+port, authToken)
   }
 
   return globalThis.fetch
 }
 
-async function initElectronFetch(port: number) {
+function hostHeaders(init: RequestInit | undefined, authToken: string) {
+  return {
+    ...init?.headers,
+    "X-Requested-With": "dive-desktop",
+    ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+  }
+}
+
+async function initElectronFetch(port: number, authToken: string) {
   const originalFetch = window.fetch
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     return originalFetch(`http://localhost:${port}${input}`, {
       ...init,
-      headers: {
-        ...init?.headers,
-        "X-Requested-With": "dive-desktop",
-      },
+      headers: hostHeaders(init, authToken),
     })
   }
 }
 
-async function initTauriFetch(port: number) {
+async function initTauriFetch(port: number, authToken: string) {
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     console.log(input, init)
     return tauriFetch(`http://localhost:${port}${input}`, {
       ...init,
-      headers: {
-        ...init?.headers,
-        "X-Requested-With": "dive-desktop",
-      },
+      headers: hostHeaders(init, authToken),
     })
   }
 }

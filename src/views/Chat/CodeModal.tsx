@@ -76,12 +76,6 @@ const CodeModal = () => {
     }
   }, [isChatStreaming, streamingCode?.code, pushLayer])
 
-  useEffect(() => {
-    if (!isChatStreaming && supportedPreviewLanguage.includes(streamingCode?.language || "")) {
-      setActiveTab("preview")
-    }
-  }, [isChatStreaming, streamingCode?.language])
-
   const copyToClipboard = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text)

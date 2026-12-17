@@ -1,4 +1,5 @@
 use std::{
+    io::Write,
     path::{Path, PathBuf},
     process::Stdio, sync::{Arc, Mutex},
 };
@@ -22,9 +23,19 @@ pub const PLUGIN_CONFIG_FILE: &str = "plugin_config.json";
 
 pub const DEF_MCP_SERVER_NAME: &str = "__SYSTEM_DIVE_SERVER__";
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone)]
 pub struct McpHost {
     hostname: Arc<Mutex<Option<String>>>,
+    auth_token: String,
+}
+
+impl Default for McpHost {
+    fn default() -> Self {
+        Self {
+            hostname: Arc::new(Mutex::new(None)),
+            auth_token: nanoid::nanoid!(48),
+        }
+    }
 }
 
 impl McpHost {
@@ -44,6 +55,10 @@ impl McpHost {
             Some(hostname)
         };
         Ok(())
+    }
+
+    pub fn auth_token(&self) -> &str {
+        &self.auth_token
     }
 }
 
@@ -115,7 +130,7 @@ impl HostProcess {
         Ok(())
     }
 
-    pub async fn spawn(&mut self) -> Result<()> {
+    pub async fn spawn(&mut self, auth_token: &str) -> Result<()> {
         let dirs = crate::shared::PROJECT_DIRS.clone();
         let cwd = if cfg!(debug_assertions) {
             &std::env::current_dir()?.join("../mcp-host")
@@ -128,8 +143,10 @@ impl HostProcess {
             .arg("0")
             .arg("--report_status_file")
             .arg(&self.file_path)
+            .arg("--auth_token_stdin")
             .arg("--log_level")
             .arg("INFO")
+            .stdin(Stdio::piped())
             .envs(std::env::vars())
             .env("PATH", crate::util::get_system_path().await)
             .env("DIVE_CONFIG_DIR", dirs.config)
@@ -168,6 +185,9 @@ impl HostProcess {
 
         log::info!("dived execute: {:?}", cmd.get_args());
         let mut process = cmd.spawn()?;
+        if let Some(mut stdin) = process.stdin.take() {
+            let _ = writeln!(stdin, "{auth_token}");
+        }
 
         if let (Some(stdout), Some(stderr)) = (process.stdout.take(), process.stderr.take()) {
             tauri::async_runtime::spawn(async move {

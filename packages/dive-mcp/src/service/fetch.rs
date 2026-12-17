@@ -7,6 +7,7 @@ use rmcp::{
 };
 use serde::Deserialize;
 use std::collections::HashMap;
+use std::net::IpAddr;
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "UPPERCASE")]
@@ -47,6 +48,89 @@ fn default_method() -> HttpMethod {
     HttpMethod::Get
 }
 
+fn ip_is_blocked(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => {
+            let [a, b, _, _] = v4.octets();
+            v4.is_private()
+                || v4.is_loopback()
+                || v4.is_link_local()
+                || v4.is_broadcast()
+                || v4.is_documentation()
+                || v4.is_unspecified()
+                || a == 0
+                // Carrier-grade NAT, 100.64.0.0/10
+                || (a == 100 && (b & 0b1100_0000) == 0b0100_0000)
+        }
+        IpAddr::V6(v6) => {
+            v6.is_loopback()
+                || v6.is_unspecified()
+                || v6.is_unicast_link_local()
+                || v6.is_unique_local()
+                || v6.is_multicast()
+                || v6
+                    .to_ipv4_mapped()
+                    .is_some_and(|v4| ip_is_blocked(IpAddr::V4(v4)))
+        }
+    }
+}
+
+/// Reject non-http(s) URLs and any host that resolves to a non-public address.
+async fn ensure_public_http_url(raw: &str) -> Result<reqwest::Url, McpError> {
+    let url = reqwest::Url::parse(raw).map_err(|e| {
+        McpError::new(
+            rmcp::model::ErrorCode::INVALID_PARAMS,
+            format!("Invalid URL: {e}"),
+            None,
+        )
+    })?;
+
+    if url.scheme() != "http" && url.scheme() != "https" {
+        return Err(McpError::new(
+            rmcp::model::ErrorCode::INVALID_PARAMS,
+            "Only http and https URLs are allowed".to_string(),
+            None,
+        ));
+    }
+
+    let host = url.host_str().ok_or_else(|| {
+        McpError::new(
+            rmcp::model::ErrorCode::INVALID_PARAMS,
+            "URL has no host".to_string(),
+            None,
+        )
+    })?;
+    let port = url.port_or_known_default().unwrap_or(80);
+    let addrs = tokio::net::lookup_host((host, port)).await.map_err(|e| {
+        McpError::new(
+            rmcp::model::ErrorCode::INVALID_PARAMS,
+            format!("Failed to resolve host: {e}"),
+            None,
+        )
+    })?;
+
+    let mut saw_addr = false;
+    for addr in addrs {
+        saw_addr = true;
+        if ip_is_blocked(addr.ip()) {
+            return Err(McpError::new(
+                rmcp::model::ErrorCode::INVALID_PARAMS,
+                "Refusing to fetch a loopback, link-local, or private address".to_string(),
+                None,
+            ));
+        }
+    }
+    if !saw_addr {
+        return Err(McpError::new(
+            rmcp::model::ErrorCode::INVALID_PARAMS,
+            "Host did not resolve".to_string(),
+            None,
+        ));
+    }
+
+    Ok(url)
+}
+
 #[tool_router(router = tool_router_fetch, vis = "pub")]
 impl DiveDefaultService {
     #[tool(description = "Make HTTP requests with support for different methods and content types")]
@@ -54,15 +138,16 @@ impl DiveDefaultService {
         &self,
         Parameters(params): Parameters<FetchParams>,
     ) -> Result<CallToolResult, McpError> {
-        // Build the request based on method
+        let url = ensure_public_http_url(&params.url).await?;
+
+        // Build the request based on method. The client does not follow
+        // redirects, so a public URL cannot bounce to a private address.
         let mut request_builder = match params.method {
-            HttpMethod::Get => self.http_client.get(&params.url),
-            HttpMethod::Post => self.http_client.post(&params.url),
-            HttpMethod::Put => self.http_client.put(&params.url),
-            HttpMethod::Delete => self.http_client.delete(&params.url),
-            HttpMethod::Options => self
-                .http_client
-                .request(reqwest::Method::OPTIONS, &params.url),
+            HttpMethod::Get => self.http_client.get(url),
+            HttpMethod::Post => self.http_client.post(url),
+            HttpMethod::Put => self.http_client.put(url),
+            HttpMethod::Delete => self.http_client.delete(url),
+            HttpMethod::Options => self.http_client.request(reqwest::Method::OPTIONS, url),
         };
 
         // Add headers if provided

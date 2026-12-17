@@ -13,6 +13,7 @@ declare global {
     // expose in the `electron/preload/index.ts`
     ipcRenderer: import("electron").IpcRenderer & {
       port: () => Promise<number>
+      authToken: () => Promise<string>
       getResourcesPath: (p: string) => Promise<string>
       openScriptsDir: () => Promise<void>
       fillPathToConfig: (config: string) => Promise<string>

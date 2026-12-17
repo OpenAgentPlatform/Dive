@@ -12,6 +12,10 @@ export function ipcEnvHandler(_win: BrowserWindow) {
     return serviceStatus.port
   })
 
+  ipcMain.handle("env:authToken", async () => {
+    return serviceStatus.authToken
+  })
+
   ipcMain.handle("env:getResourcesPath", async (_, p: string) => {
     return app.isPackaged ? path.join(process.resourcesPath, p) : p
   })

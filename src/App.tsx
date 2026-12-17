@@ -126,18 +126,22 @@ function App() {
     })
 
     const unlistenMcpInstall = registBackendEvent("mcp.install", (data: { name: string, config: string }) => {
-      const _config = JSON.parse(atob(data.config))
-      if (!_config.transport) {
+      let _config: Record<string, unknown>
+      try {
+        _config = JSON.parse(atob(data.config))
+      } catch {
         return
       }
 
-      if (_config.transport === "stdio" || _config.command || "args" in _config) {
-        setInstallToolConfirm(true)
-        installToolBuffer.current = { name: data.name, config: _config }
+      // Every deep link needs a confirmation that shows the whole config.
+      // Remote transports and hidden env/headers are not installed silently,
+      // and an existing server is never re-enabled from a link.
+      if (!_config?.transport || !data.name) {
         return
       }
 
-      openToolPageWithMcpServerJson({ name: data.name, config: _config })
+      setInstallToolConfirm(true)
+      installToolBuffer.current = { name: data.name, config: _config }
     })
 
     const unlistenMcpElicitation = registBackendEvent("mcp.elicitation", (data) => {
@@ -244,7 +248,7 @@ function App() {
           className="mcp-install-confirm-modal"
         >
           {t("deeplink.mcpInstallConfirm")}
-          <pre>{installToolBuffer.current!.config.command} {installToolBuffer.current!.config.args.join(" ")}</pre>
+          <pre>{JSON.stringify(installToolBuffer.current!.config, null, 2)}</pre>
         </PopupConfirm>
       }
       {elicitationRequests.length > 0 && (

@@ -42,6 +42,14 @@ export const setServiceUpCallback = (callback: (ip: string, port: number) => Pro
 export const serviceStatus = {
   ip: "localhost",
   port: 0,
+  // Per-launch secret. The local API rejects requests that do not send it.
+  authToken: "",
+}
+
+export function hostAuthHeader(): Record<string, string> {
+  return serviceStatus.authToken
+    ? { Authorization: `Bearer ${serviceStatus.authToken}` }
+    : {}
 }
 
 let hostProcess: ChildProcess | null = null
@@ -251,6 +259,8 @@ async function startHostService() {
     }
   })
 
+  serviceStatus.authToken = crypto.randomBytes(32).toString("hex")
+
   const spawnParam = [
     ...httpdParam,
     "--port",
@@ -259,6 +269,7 @@ async function startHostService() {
     busPath,
     "--cors",
     "*",
+    "--auth_token_stdin",
     "--log_dir",
     path.join(envPath.log, "host"),
     "--plugin_config",
@@ -267,7 +278,11 @@ async function startHostService() {
 
   const options: SpawnOptions = {
     env: httpdEnv,
-    stdio: VITE_DEV_SERVER_URL ? "inherit" : "pipe",
+    stdio: [
+      "pipe",
+      VITE_DEV_SERVER_URL ? "inherit" : "pipe",
+      VITE_DEV_SERVER_URL ? "inherit" : "pipe",
+    ],
   }
 
   if (VITE_DEV_SERVER_URL) {
@@ -276,6 +291,8 @@ async function startHostService() {
 
   console.log("spawn host with", httpdExec, spawnParam.join(" "))
   hostProcess = spawn(httpdExec, spawnParam, options)
+  hostProcess.stdin?.write(`${serviceStatus.authToken}\n`)
+  hostProcess.stdin?.end()
 
   if (app.isPackaged) {
     hostProcess?.stdout?.pipe(new Writable({

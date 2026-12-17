@@ -125,14 +125,17 @@ impl OAPAPIClient {
         let auth_body = HashMap::from([("token", token.clone())]);
         let refresh_url = self.mcp_host.build_url("/api/plugins/oap-platform/config/refresh")?;
 
+        let host_token = self.mcp_host.auth_token().to_string();
         self.client
             .post(auth_url)
+            .header("Authorization", format!("Bearer {host_token}"))
             .json(&auth_body)
             .send()
             .await
             .map_err(|e| anyhow::anyhow!("failed to login to oap: {}", e))?;
         self.client
             .post(refresh_url)
+            .header("Authorization", format!("Bearer {host_token}"))
             .send()
             .await
             .map_err(|e| anyhow::anyhow!("failed to refresh config: {}", e))?;
@@ -149,7 +152,14 @@ impl OAPAPIClient {
             log::error!("failed to logout from oap: {}", e);
         }
 
-        if let Err(e) = self.client.get(logout_host_url).send().await {
+        let host_token = self.mcp_host.auth_token().to_string();
+        if let Err(e) = self
+            .client
+            .get(logout_host_url)
+            .header("Authorization", format!("Bearer {host_token}"))
+            .send()
+            .await
+        {
             log::error!("failed to logout from host: {}", e);
         }
 

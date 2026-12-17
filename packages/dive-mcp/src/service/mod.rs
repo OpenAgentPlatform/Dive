@@ -18,7 +18,11 @@ impl DiveDefaultService {
     pub fn new() -> Self {
         let allowed_dirs = Self::load_allowed_dirs().unwrap_or_default();
         Self {
-            http_client: reqwest::Client::new(),
+            // Redirects are followed manually in `fetch` so each hop is checked.
+            http_client: reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
+                .build()
+                .expect("reqwest client"),
             tool_router: Self::tool_router_echo()
                 + Self::tool_router_fetch()
                 + Self::tool_router_fs(),

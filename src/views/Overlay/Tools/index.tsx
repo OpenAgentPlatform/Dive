@@ -155,16 +155,14 @@ const Tools = ({ _subtab, _tabdata }: { _subtab?: Subtab, _tabdata?: any }) => {
     }
 
     const cfg = cloneDeep(mcpConfig.mcpServers)
+    let changed = false
     const install = ({ name, config }: { name: string, config: Record<string, MCP> }) => {
+      // A deep link must not flip an existing server back on or replace it.
       if (name in cfg) {
-        cfg[name] = {
-          ...mcpConfig.mcpServers[name],
-          enabled: true,
-        }
-
         return
       }
 
+      changed = true
       cfg[name] = {
         ...config,
         enabled: true,
@@ -173,7 +171,9 @@ const Tools = ({ _subtab, _tabdata }: { _subtab?: Subtab, _tabdata?: any }) => {
 
     installToolBuffer.forEach(install)
     setInstallToolBuffer([])
-    handleCustomSubmit({ mcpServers: cfg })
+    if (changed) {
+      handleCustomSubmit({ mcpServers: cfg })
+    }
   }, [installToolBuffer.length])
 
   useEffect(() => {
